@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import axios from "axios";
 import { Link } from "react-router-dom";
 import useLanguage from "../../context/useLanguage";
+import Loading from "../../components/loading/Loading";
+
 
 // const STRAPI_URL = "http://localhost:1337";
 const STRAPI_URL = import.meta.env.VITE_STRAPI_URL;
@@ -37,6 +39,7 @@ function ArrowIcon() {
 export default function Blog() {
   const { t, lang } = useLanguage();
   const [posts, setPosts] = useState([]);
+  const [loading, setLoading] = useState(true); // ← جديد
 
   useEffect(() => {
     axios
@@ -45,8 +48,11 @@ export default function Blog() {
         const list = response.data?.data ?? response.data;
         setPosts(Array.isArray(list) ? list : []);
       })
-      .catch((error) => console.error("Failed to load blog posts:", error));
+      .catch((error) => console.error("Failed to load blog posts:", error))
+      .finally(() => setLoading(false)); // ← جديد
   }, []);
+
+  if (loading) return <Loading />; // ← جديد
 
   const featured = posts.find((post) => post.featured);
   const otherPosts = posts.filter((post) => post.id !== featured?.id).slice(0, 4);
@@ -112,7 +118,9 @@ export default function Blog() {
 
                     <div>
                       <p className="text-body font-medium text-zinc-950">{pick(featuredAuthor, "name", lang)}</p>
-                      <p className="mt-0.5 text-body text-zinc-500">{pick(featuredAuthor, "role", lang) || pick(featuredAuthor, "description", lang)}</p>
+                      <p className="mt-0.5 text-body text-zinc-500">
+                        {pick(featuredAuthor, "role", lang) || pick(featuredAuthor, "description", lang)}
+                      </p>
                     </div>
                   </div>
                 )}
@@ -161,4 +169,3 @@ export default function Blog() {
     </section>
   );
 }
-

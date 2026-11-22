@@ -5,7 +5,9 @@ import ReactPaginateModule from "react-paginate";
 import ProjectCard from "./ProjectCard";
 import useLanguage from "../../context/useLanguage";
 import ErrorState from "../../components/ErrorState";
+
 import { getErrorType } from "../../utils/errorType";
+import Loading from "../../components/loading/Loading";
 // const STRAPI_URL = "http://localhost:1337";
 
 const STRAPI_URL = import.meta.env.VITE_STRAPI_URL;
@@ -20,6 +22,7 @@ export default function ProjectsList() {
   const { t } = useLanguage();
   const [projects, setProjects] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false); // ← جديد: الـ Loading الكامل لأول تحميل بس
   const [errorType, setErrorType] = useState(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [slow, setSlow] = useState(false);
@@ -34,7 +37,7 @@ export default function ProjectsList() {
     const slowTimer = setTimeout(() => setSlow(true), 4000);
 
     const loadProjects = async () => {
-      setErrorType(null);
+      // مش بنمسح errorType هنا عشان شاشة الخطأ تفضل ظاهرة أثناء إعادة المحاولة
       try {
         const response = await axios.get(`${STRAPI_URL}/api/my-projects`, {
           params: {
@@ -70,7 +73,10 @@ export default function ProjectsList() {
           });
         }
 
-        if (!controller.signal.aborted) setProjects(allProjects);
+        if (!controller.signal.aborted) {
+          setProjects(allProjects);
+          setErrorType(null); // نجح الطلب: نشيل الخطأ
+        }
       } catch (error) {
         if (axios.isCancel(error) || controller.signal.aborted) return;
         console.error("Failed to load projects:", error);
@@ -79,7 +85,10 @@ export default function ProjectsList() {
       } finally {
         clearTimeout(slowTimer);
         setSlow(false);
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+          setHasLoadedOnce(true);
+        }
       }
     };
 
@@ -117,6 +126,9 @@ export default function ProjectsList() {
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
+  // أول تحميل بس: نعرض الـ Loading (بعد كل الـ Hooks)
+  if (loading && !hasLoadedOnce && projects.length === 0) return <Loading />;
+
   return (
     <section
       className="w-full bg-white px-5 py-20 sm:py-28 md:px-10 lg:px-16"
@@ -136,13 +148,6 @@ export default function ProjectsList() {
           </p>
         </div>
 
-        {loading && projects.length === 0 && !errorType && (
-          <div className="grid gap-x-6 gap-y-14 sm:grid-cols-2">
-            {Array.from({ length: 4 }, (_, index) => (
-              <div key={index} className="aspect-3/2 animate-pulse rounded-3xl bg-zinc-200" />
-            ))}
-          </div>
-        )}
         {slow && loading && (
           <p role="status" className="mb-4 flex items-center justify-center gap-2 rounded-xl bg-amber-50 px-4 py-3 text-center text-small text-amber-700">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-4 shrink-0">
@@ -152,7 +157,7 @@ export default function ProjectsList() {
             {t.errors.slow}
           </p>
         )}
-        {errorType && projects.length === 0 && <ErrorState type={errorType} onRetry={retry} />}
+        {errorType && projects.length === 0 && <ErrorState type={errorType} onRetry={retry} retrying={loading} />}
         {errorType && projects.length > 0 && (
           <p role="alert" className="mb-4 text-small text-zinc-500">
             {t.errors.stale}{" "}

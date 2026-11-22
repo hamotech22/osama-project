@@ -29,15 +29,27 @@ export default function App() {
   useEffect(() => {
     const observedElements = new Map();
     const animatedElements = new WeakSet();
+    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     const observeElement = (element) => {
-      if (observedElements.has(element) || animatedElements.has(element)) return;
+      if (
+        prefersReducedMotion ||
+        observedElements.has(element) ||
+        animatedElements.has(element) ||
+        element.querySelector("[data-motion]")
+      ) {
+        return;
+      }
 
       element.style.opacity = "0";
-      element.style.transform = "translate3d(0, 100px, 0)";
+      element.style.transform = "translate3d(0, 18px, 0)";
 
-      const duration = Number(element.dataset.motionDuration || 500);
-      const delay = Number(element.dataset.motionDelay || 0);
+      const duration = Math.min(Number(element.dataset.motionDuration) || 600, 750);
+      const motionSiblings = Array.from(element.parentElement?.children ?? []).filter((sibling) =>
+        sibling.matches("[data-motion]"),
+      );
+      const staggerIndex = Math.max(motionSiblings.indexOf(element), 0);
+      const delay = Number(element.dataset.motionDelay || 0) + Math.min(staggerIndex, 3) * 75;
       const offset = Number(element.dataset.motionOffset || 10);
       const stopObserving = inView(
         element,
@@ -49,7 +61,7 @@ export default function App() {
             {
               duration: duration / 1000,
               delay: delay / 1000,
-              ease: [0.33, 1, 0.68, 1],
+              ease: [0.22, 1, 0.36, 1],
             },
           );
         },

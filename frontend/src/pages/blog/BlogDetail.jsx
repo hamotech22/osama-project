@@ -2,10 +2,11 @@ import { useEffect, useState } from "react";
 import axios from "axios";
 import { Link, useParams, Navigate } from "react-router-dom";
 import useLanguage from "../../context/useLanguage";
+import Loading from "../../components/loading/Loading";
+
+
 
 // const STRAPI_URL = "http://localhost:1337";
-
-
 
 const STRAPI_URL = import.meta.env.VITE_STRAPI_URL;
 
@@ -50,9 +51,7 @@ export default function BlogPost() {
       });
   }, []);
 
-  if (posts === null) {
-    return <p className="px-5 py-20 text-body text-center text-zinc-600">{t.blog.loading}</p>;
-  }
+  if (posts === null) return <Loading />;
 
   const post = posts.find((p) => String(p.id) === String(id));
 

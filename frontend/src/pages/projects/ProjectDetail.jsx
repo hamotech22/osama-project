@@ -3,6 +3,8 @@ import axios from "axios";
 import { Link, useParams, Navigate } from "react-router-dom";
 import ProjectCard from "./ProjectCard";
 import useLanguage from "../../context/useLanguage";
+import Loading from "../../components/loading/Loading";
+
 
 // const STRAPI_URL = "http://localhost:1337";
 const STRAPI_URL = import.meta.env.VITE_STRAPI_URL;
@@ -29,9 +31,7 @@ export default function ProjectDetail() {
       });
   }, []);
 
-  if (projects === null) {
-    return <p className="px-5 py-20 text-body text-center text-zinc-600">{t.projects.loading}</p>;
-  }
+  if (projects === null) return <Loading />;
 
   const project = projects.find((p) => String(p.id) === String(id) || p.slug === id);
 

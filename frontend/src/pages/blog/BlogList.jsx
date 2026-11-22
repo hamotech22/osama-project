@@ -5,7 +5,9 @@ import { Link, useSearchParams } from "react-router-dom";
 import ReactPaginateModule from "react-paginate";
 import useLanguage from "../../context/useLanguage";
 import ErrorState from "../../components/ErrorState";
+
 import { getErrorType } from "../../utils/errorType";
+import Loading from "../../components/loading/Loading";
 
 const STRAPI_URL = import.meta.env.VITE_STRAPI_URL;
 
@@ -46,6 +48,7 @@ export default function BlogList() {
   // [تعديل 5] عدد الصفحات + التحميل + ref للسكرول
   const [pageCount, setPageCount] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false); // ← جديد: الـ Loading الكامل لأول تحميل بس
   const listRef = useRef(null);
 
   useEffect(() => {
@@ -54,7 +57,7 @@ export default function BlogList() {
     const slowTimer = setTimeout(() => setSlow(true), 4000);
 
     const loadPosts = () => {
-      setErrorType(null);
+      // مش بنمسح errorType هنا عشان شاشة الخطأ تفضل ظاهرة أثناء إعادة المحاولة
       setLoading(true);
 
       axios
@@ -73,6 +76,7 @@ export default function BlogList() {
           const list = response.data?.data ?? response.data;
           const items = Array.isArray(list) ? list : [];
           const meta = response.data?.meta?.pagination;
+          setErrorType(null); // نجح الطلب: نشيل الخطأ
 
           if (meta) {
             // [تعديل 8] الحالة العادية: Strapi رجّع الصفحة المطلوبة + meta
@@ -97,7 +101,10 @@ export default function BlogList() {
         .finally(() => {
           clearTimeout(slowTimer);
           setSlow(false);
-          if (!controller.signal.aborted) setLoading(false);
+          if (!controller.signal.aborted) {
+            setLoading(false);
+            setHasLoadedOnce(true);
+          }
         });
     };
 
@@ -130,6 +137,9 @@ export default function BlogList() {
     listRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
 
+  // أول تحميل بس: نعرض الـ Loading (بعد كل الـ Hooks)
+  if (loading && !hasLoadedOnce && posts.length === 0) return <Loading />;
+
   return (
     <section
       className="w-full bg-white px-5 py-20 sm:py-28 md:px-10 lg:px-16"
@@ -147,14 +157,6 @@ export default function BlogList() {
           <p className="mt-5 max-w-xl text-pretty text-body leading-7 text-zinc-600">{t.blog.listDescription}</p>
         </div>
 
-        {/* [تعديل 11] رسالة تحميل أول مرة بس */}
-        {loading && posts.length === 0 && !errorType && (
-          <div className="grid grid-cols-1 gap-x-6 gap-y-12 sm:grid-cols-2 lg:grid-cols-3">
-            {Array.from({ length: 4 }, (_, index) => (
-              <div key={index} className="aspect-5/4 animate-pulse rounded-2xl bg-zinc-200" />
-            ))}
-          </div>
-        )}
         {slow && loading && (
           <p role="status" className="mb-4 flex items-center justify-center gap-2 rounded-xl bg-amber-50 px-4 py-3 text-center text-small text-amber-700">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-4 shrink-0">
@@ -164,7 +166,7 @@ export default function BlogList() {
             {t.errors.slow}
           </p>
         )}
-        {errorType && posts.length === 0 && <ErrorState type={errorType} onRetry={retry} />}
+        {errorType && posts.length === 0 && <ErrorState type={errorType} onRetry={retry} retrying={loading} />}
         {errorType && posts.length > 0 && (
           <p role="alert" className="mb-4 text-small text-zinc-500">
             {t.errors.stale}{" "}

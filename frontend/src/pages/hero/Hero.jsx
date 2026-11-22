@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
 import axios from "axios";
 import BTN from "../../components/button/BTN";
+import ErrorState from "../../components/ErrorState";
 import useLanguage from "../../context/useLanguage";
+import { getErrorType } from "../../utils/errorType";
 
 const columns = [
   {
@@ -50,17 +52,60 @@ function Card({ src, alt, ratio }) {
   );
 }
 
+// كارت تحميل بنفس نسب الكارت الأصلي
+function CardSkeleton({ ratio }) {
+  return <div aria-hidden="true" className={`animate-pulse rounded-3xl bg-zinc-200 ${ratio}`} />;
+}
+
 export default function Hero() {
   const { t } = useLanguage();
   const [gallery, setGallery] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [errorType, setErrorType] = useState(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    axios.get(api).then((res) => {
-      const data = res.data.data;
+    const controller = new AbortController();
+    setLoading(true);
+    // مش بنمسح errorType هنا عشان شاشة الخطأ تفضل ظاهرة أثناء إعادة المحاولة
 
-      setGallery([data.image_1, data.image_2, data.image_3, data.image_4, data.image_5, data.image_6, data.image_7, data.image_8]);
-    });
+    axios
+      .get(api, { timeout: 8000, signal: controller.signal })
+      .then((res) => {
+        const data = res.data?.data;
+
+        setGallery(
+          data
+            ? [data.image_1, data.image_2, data.image_3, data.image_4, data.image_5, data.image_6, data.image_7, data.image_8]
+            : [],
+        );
+        setErrorType(null);
+      })
+      .catch((error) => {
+        if (axios.isCancel(error)) return;
+        console.error("Failed to load gallery:", error);
+        setErrorType(getErrorType(error));
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+
+    return () => controller.abort();
+  }, [reloadKey]);
+
+  // لما النت يرجع نعيد المحاولة تلقائياً
+  useEffect(() => {
+    const handleOnline = () => setReloadKey((key) => key + 1);
+
+    window.addEventListener("online", handleOnline);
+    return () => window.removeEventListener("online", handleOnline);
   }, []);
+
+  const retry = () => setReloadKey((key) => key + 1);
+
+  const hasImages = gallery.some(Boolean);
+  const showError = errorType && !hasImages;
+  const showSkeleton = loading && !hasImages && !showError;
 
   return (
     <div className="relative isolate mx-auto w-full max-w-360 overflow-hidden pb-16 cursor-pointer">
@@ -110,21 +155,33 @@ export default function Hero() {
       {/* Gallery */}
       <section
         id="portfolio"
-        className="mx-auto mt-14 grid w-full max-w-6xl grid-cols-2 gap-3 px-5 sm:mt-20 sm:grid-cols-4 sm:gap-5 sm:px-8"
+        className={`mx-auto grid w-full max-w-6xl grid-cols-2 gap-3 px-5 sm:grid-cols-4 sm:gap-5 sm:px-8 ${
+          showError ? "mt-4 sm:mt-6" : "mt-14 sm:mt-20"
+        }`}
         data-motion="fade-up"
         data-motion-delay="120"
       >
-        {columns.map((column, columnIndex) => (
-          <div key={columnIndex} className={`flex flex-col gap-3 sm:gap-5 ${column.offset}`}>
-            {column.items.map(({ index, ratio }) => (
-              <div key={index}>
-                {gallery[index] && (
-                  <Card src={`${STRAPI_URL}${gallery[index].url}`} alt={t.hero.galleryAlt(index + 1)} ratio={ratio} />
-                )}
-              </div>
-            ))}
+        {showError ? (
+          <div className="col-span-full">
+            <ErrorState type={errorType} onRetry={retry} retrying={loading} spacing="py-6" />
           </div>
-        ))}
+        ) : (
+          columns.map((column, columnIndex) => (
+            <div key={columnIndex} className={`flex flex-col gap-3 sm:gap-5 ${column.offset}`}>
+              {column.items.map(({ index, ratio }) => (
+                <div key={index}>
+                  {showSkeleton ? (
+                    <CardSkeleton ratio={ratio} />
+                  ) : (
+                    gallery[index] && (
+                      <Card src={`${STRAPI_URL}${gallery[index].url}`} alt={t.hero.galleryAlt(index + 1)} ratio={ratio} />
+                    )
+                  )}
+                </div>
+              ))}
+            </div>
+          ))
+        )}
       </section>
     </div>
   );

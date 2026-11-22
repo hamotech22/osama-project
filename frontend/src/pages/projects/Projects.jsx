@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import axios from "axios";
 import { Link } from "react-router-dom";
 import useLanguage from "../../context/useLanguage";
+import Loading from "../../components/loading/Loading";
+
 // import api from "../../api/api";
 
 // const STRAPI_URL = "http://localhost:1337";
@@ -15,6 +17,7 @@ const pick = (item, field, lang) => (lang === "ar" && item[`${field}_ar`]) || it
 export default function Projects({ onLoadingChange }) {
   const { t, lang } = useLanguage();
   const [projects, setProjects] = useState([]);
+  const [loading, setLoading] = useState(true); // ← جديد
 
   useEffect(() => {
     onLoadingChange?.(true);
@@ -26,8 +29,13 @@ export default function Projects({ onLoadingChange }) {
       })
       .then((res) => setProjects(res.data?.data ?? res.data))
       .catch((error) => console.error("Failed to load projects:", error))
-      .finally(() => onLoadingChange?.(false));
+      .finally(() => {
+        setLoading(false); // ← جديد
+        onLoadingChange?.(false);
+      });
   }, [onLoadingChange]);
+
+  if (loading) return <Loading />; // ← جديد
 
   return (
     <section id="projects" className="bg-white px-5 py-20 sm:py-28 md:px-10" data-motion="fade-up">
